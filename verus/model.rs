@@ -8,6 +8,7 @@
 // axiom for `Rational`.
 
 use vstd::prelude::*;
+use malachite::{Integer, Natural, Rational};
 use malachite::base::rounding_modes::RoundingMode;
 use malachite::platform::{Limb, SignedLimb};
 use core::cmp::Ordering;

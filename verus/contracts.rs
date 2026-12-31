@@ -827,6 +827,6 @@ assume_specification [<u64 as malachite::base::num::factorization::traits::Prime
     (n: &u64) -> (res: <u64 as malachite::base::num::factorization::traits::Primes>::LI);
 
 assume_specification [integer_increasing_inclusive_range](a: Integer, b: Integer)
-    -> (res: malachite::integer::exhaustive::IntegerIncreasingRange)
+    -> (res: malachite::integer::exhaustive::IntegerIncreasingRange);
 
 } // verus!
