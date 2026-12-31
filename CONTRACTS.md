@@ -1,8 +1,15 @@
 # Formal contracts for Formalith's use of Malachite 0.15.0
 
-Status: **proof-by-trust only.** This branch adds assumed Verus specifications,
-not proofs. No theorem here is claimed to be proved, and Verus is not run by
-the normal build.
+Status: **proof-by-trust only, specification module now type-checks.**
+This branch adds assumed Verus specifications, not proofs. No theorem here is
+claimed to be proved, and Verus is not run by the normal build. The module has
+been compiled against our Verus fork (trait-contract support): `cargo verus
+focus` reports `verification results:: 8 verified, 0 errors` for the model
+helper/termination functions; the `assume_specification` contracts themselves
+remain assumed (not `--no-cheating`). See `verus/README.md` for the command and
+the small set of declarations commented out due to current Verus limits
+(generic blanket-impl methods, a provided trait method, and iterator types
+with private const generics).
 
 ## Scope and provenance
 

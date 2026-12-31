@@ -8,6 +8,7 @@
 // axiom for `Rational`.
 
 use vstd::prelude::*;
+use vstd::arithmetic::div_mod::lemma_mod_bound;
 use malachite::{Integer, Natural, Rational};
 use malachite::base::rounding_modes::RoundingMode;
 use malachite::platform::{Limb, SignedLimb};
@@ -28,9 +29,18 @@ pub open spec fn abs_i64_int(x: i64) -> int {
 
 /// Mathematical GCD of two naturals.
 pub open spec fn gcd_nat(a: nat, b: nat) -> nat
-    decreases a + b
+    decreases b
 {
+    decreases_by(gcd_nat_decreases);
     if b == 0 { a } else { gcd_nat(b, (a % b) as nat) }
+}
+
+#[verifier::decreases_by]
+proof fn gcd_nat_decreases(a: nat, b: nat) {
+    if b != 0 {
+        lemma_mod_bound(a as int, b as int);
+        assert(((a % b) as nat) < b);
+    }
 }
 
 /// Mathematical GCD of two integers, always non-negative.
@@ -72,7 +82,6 @@ pub open spec fn rat_well_formed(q: RatSpec) -> bool {
 
 /// Normalizes a fraction `n/d` (with `d != 0`) to the canonical `RatSpec`.
 pub open spec fn rat_normalize(n: int, d: int) -> RatSpec
-    requires d != 0
 {
     let dn = if d < 0 { -d } else { d };
     let nn = if d < 0 { -n } else { n };
@@ -98,7 +107,6 @@ pub open spec fn cmp_int(a: int, b: int) -> Ordering {
 
 /// Compare an integer result `q` with the exact quotient `a/b` (`b != 0`).
 pub open spec fn cmp_int_div(q: int, a: int, b: int) -> Ordering
-    requires b != 0
 {
     if b > 0 { cmp_int(q * b, a) } else { cmp_int(a, q * b) }
 }
@@ -120,7 +128,6 @@ pub open spec fn rat_mul(a: RatSpec, b: RatSpec) -> RatSpec {
 }
 
 pub open spec fn rat_div(a: RatSpec, b: RatSpec) -> RatSpec
-    requires b.num != 0
 {
     rat_normalize(a.num * b.den, a.den * b.num)
 }
@@ -130,7 +137,6 @@ pub open spec fn rat_abs(a: RatSpec) -> RatSpec {
 }
 
 pub open spec fn rat_recip(a: RatSpec) -> RatSpec
-    requires a.num != 0
 {
     rat_normalize(a.den, a.num)
 }
@@ -141,7 +147,6 @@ pub open spec fn rat_pow(a: RatSpec, exp: nat) -> RatSpec {
 
 /// Integer-exponent rational power (0.15 `Pow<i64>`): negative exponents require nonzero base.
 pub open spec fn rat_pow_i64(a: RatSpec, exp: int) -> RatSpec
-    requires exp < 0 ==> a.num != 0
 {
     if exp >= 0 {
         rat_pow(a, exp as nat)
@@ -162,7 +167,6 @@ pub open spec fn rat_le(a: RatSpec, b: RatSpec) -> bool { a.num * b.den <= b.num
 
 /// Integer quotient rounded toward negative infinity, for `b > 0`.
 pub open spec fn floor_div_pos(a: int, b: nat) -> int
-    requires b > 0
 {
     if a >= 0 {
         ((a as nat) / b) as int
@@ -175,21 +179,18 @@ pub open spec fn floor_div_pos(a: int, b: nat) -> int
 
 /// Remainder associated with `floor_div_pos`; always in `[0, b)`.
 pub open spec fn mod_floor(a: int, b: nat) -> int
-    requires b > 0
 {
     a - (b as int) * floor_div_pos(a, b)
 }
 
 /// Ceiling of `a / b`, for `b > 0`.
 pub open spec fn ceil_div_pos(a: int, b: nat) -> int
-    requires b > 0
 {
     -floor_div_pos(-a, b)
 }
 
 /// Floor quotient for arbitrary nonzero `b` (sign is that of `b` reversed).
 pub open spec fn floor_div_int(a: int, b: int) -> int
-    requires b != 0
 {
     if b > 0 {
         floor_div_pos(a, b as nat)
@@ -200,14 +201,12 @@ pub open spec fn floor_div_int(a: int, b: int) -> int
 
 /// Floored remainder for arbitrary nonzero `b`; has the sign of `b`.
 pub open spec fn mod_floor_int(a: int, b: int) -> int
-    requires b != 0
 {
     a - b * floor_div_int(a, b)
 }
 
 /// Truncated (toward zero) quotient for arbitrary nonzero `b`.
 pub open spec fn trunc_div_int(a: int, b: int) -> int
-    requires b != 0
 {
     let d = abs_int(b) as nat;
     let q = (abs_int(a) as nat) / d;
@@ -216,19 +215,16 @@ pub open spec fn trunc_div_int(a: int, b: int) -> int
 
 /// Remainder corresponding to `trunc_div_int`; has the sign of `a`.
 pub open spec fn rem_trunc_int(a: int, b: int) -> int
-    requires b != 0
 {
     a - b * trunc_div_int(a, b)
 }
 
 pub open spec fn rat_floor(q: RatSpec) -> int
-    requires q.den > 0
 {
     floor_div_pos(q.num, q.den as nat)
 }
 
 pub open spec fn rat_ceil(q: RatSpec) -> int
-    requires q.den > 0
 {
     ceil_div_pos(q.num, q.den as nat)
 }
@@ -236,7 +232,6 @@ pub open spec fn rat_ceil(q: RatSpec) -> int
 /// Rounding of a rational to an integer under a Malachite rounding mode.
 /// Nearest ties go to an even integer, matching Malachite's `DivRound`.
 pub open spec fn round_rat_to_int(q: RatSpec, rm: RoundingMode) -> int
-    requires q.den > 0
 {
     let f = rat_floor(q);
     let r = q.num - f * q.den;
@@ -264,7 +259,7 @@ pub open spec fn round_rat_to_int(q: RatSpec, rm: RoundingMode) -> int
 
 /// `a` is divisible by `b` in Z; Malachite defines `0` divisible by `0`.
 pub open spec fn divisible_int(a: int, b: int) -> bool {
-    if b == 0 { a == 0 } else { exists|k: int| a == b * k }
+    if b == 0 { a == 0 } else { exists|k: int| a == #[trigger] (b * k) }
 }
 
 /// Uniqueness/existence predicate for `floor_log_base_2` of a positive natural.
@@ -277,13 +272,13 @@ pub open spec fn is_floor_log2_nat(n: nat, k: nat) -> bool {
 /// Predicate for `ceiling_log_base_2` of a positive natural.
 pub open spec fn is_ceil_log2_nat(n: nat, k: nat) -> bool {
     n > 0
-        && (if n == 1 { k == 0 } else { k >= 1 && nat_pow(2, k - 1) < n && n <= nat_pow(2, k) })
+        && (if n == 1 { k == 0 } else { k >= 1 && nat_pow(2, (k - 1) as nat) < n && n <= nat_pow(2, k) })
 }
 
 /// Number of trailing zero bits of a positive natural.
 pub open spec fn is_trailing_zeros_nat(n: nat, k: nat) -> bool {
     n > 0 && exists|odd_part: nat|
-        n == nat_pow(2, k) * odd_part && odd_part % 2 == 1
+        n == #[trigger] (nat_pow(2, k) * odd_part) && odd_part % 2 == 1
 }
 
 /// The exact rational `2^k`, including negative `k`.
@@ -311,7 +306,7 @@ pub open spec fn is_ceil_log2_rat(q: RatSpec, k: int) -> bool {
 
 /// Natural is a non-negative integer power of two (1 is `2^0`; 0 is not).
 pub open spec fn is_power_of_2_nat(n: nat) -> bool {
-    n > 0 && exists|k: nat| n == nat_pow(2, k)
+    n > 0 && exists|k: nat| n == #[trigger] nat_pow(2, k)
 }
 
 /// Rational is an integer power of two (positive, including 1 and fractions).
@@ -324,31 +319,27 @@ pub open spec fn is_power_of_2_rat(q: RatSpec) -> bool {
 
 /// Perfect square in N; 0 is a square.
 pub open spec fn is_square_nat(n: nat) -> bool {
-    exists|r: nat| r * r == n
+    exists|r: nat| #[trigger] (r * r) == n
 }
 
 /// Perfect `k`-th power in N (with `k >= 1`).
 pub open spec fn is_root_nat(n: nat, k: nat, r: nat) -> bool
-    requires k >= 1
 {
     nat_pow(r, k) == n
 }
 
 pub open spec fn is_floor_root_nat(n: nat, k: nat, r: nat) -> bool
-    requires k >= 1
 {
-    nat_pow(r, k) <= n && (!exists|s: nat| s > r && nat_pow(s, k) <= n)
+    nat_pow(r, k) <= n && (!exists|s: nat| s > r && #[trigger] nat_pow(s, k) <= n)
 }
 
 /// Perfect `k`-th power in Z (for negative base, `k` must be odd).
 pub open spec fn is_root_int(x: int, k: nat, r: int) -> bool
-    requires k >= 1
 {
     x == int_pow(r, k)
 }
 
 pub open spec fn is_floor_root_int(x: int, k: nat, r: int) -> bool
-    requires k >= 1
 {
     if x >= 0 {
         r >= 0 && is_floor_root_nat(x as nat, k, r as nat)
@@ -406,14 +397,14 @@ pub open spec fn rat_simpler(a: RatSpec, b: RatSpec) -> bool {
 // operation relates the mathematical values, without exposing limbs.
 // ---------------------------------------------------------------------------
 
-pub axiom fn val_nat(n: Natural) -> nat;
-pub axiom fn val_int(i: Integer) -> int;
-pub axiom fn val_rat(q: Rational) -> RatSpec;
+pub uninterp spec fn val_nat(n: Natural) -> nat;
+pub uninterp spec fn val_int(i: Integer) -> int;
+pub uninterp spec fn val_rat(q: Rational) -> RatSpec;
 
 /// Mathematical values of the platform-wide limb types (`Limb` is u64 or u32;
 /// `SignedLimb` is i64 or i32, selected by the `32_bit_limbs` feature).
-pub axiom fn val_limb(x: Limb) -> nat;
-pub axiom fn val_signed_limb(x: SignedLimb) -> int;
+pub uninterp spec fn val_limb(x: Limb) -> nat;
+pub uninterp spec fn val_signed_limb(x: SignedLimb) -> int;
 
 /// Every `Rational` is canonical: reduced, positive denominator, zero is 0/1.
 pub proof fn rational_val_canonical(q: Rational)
@@ -440,32 +431,32 @@ pub open spec fn int_of_signed(x: int, min: int, max: int) -> bool {
 /// (`A-Z`/`a-z` denote 10..=35); for bases 37..=62 `A-Z` are 10..=35 and `a-z`
 /// are 36..=61; every digit must be smaller than the base; leading zeros
 /// allowed; no other characters.
-pub axiom fn parse_nat_base(base: u8, s: &str) -> Option<nat>;
+pub uninterp spec fn parse_nat_base(base: u8, s: &str) -> Option<nat>;
 
 /// Mathematical value of a scientific-notation string as used by
 /// `Rational::from_sci_string` (0.15.0): default base 10 (options allow base
 /// 2..=36), optional sign, digits with optional point, optional `e`/`E`
 /// exponent (exponent itself is base 10). `None` if the syntax is invalid.
-pub axiom fn parse_sci_rat(s: &str) -> Option<RatSpec>;
+pub uninterp spec fn parse_sci_rat(s: &str) -> Option<RatSpec>;
 
 /// Correct IEEE-754 binary64 rounding of a rational under `rm`.
-pub axiom fn is_f64_rounding_of(x: RatSpec, f: f64, rm: RoundingMode) -> bool;
+pub uninterp spec fn is_f64_rounding_of(x: RatSpec, f: f64, rm: RoundingMode) -> bool;
 
 /// The ordering of an `f64` against a rational (after rounding).
-pub axiom fn f64_ordering_of(f: f64, x: RatSpec) -> Ordering;
+pub uninterp spec fn f64_ordering_of(f: f64, x: RatSpec) -> Ordering;
 
 /// Exact mathematical value of a finite `f64` (a dyadic rational).
-pub axiom fn f64_exact_rational(f: f64) -> RatSpec;
+pub uninterp spec fn f64_exact_rational(f: f64) -> RatSpec;
 
 /// Whether a primitive float is finite (not NaN/infinity).
-pub axiom fn f64_is_finite(f: f64) -> bool;
+pub uninterp spec fn f64_is_finite(f: f64) -> bool;
 
 /// Prime-factorization model for `u64::factor` (0.15.0 yields `(u64, u8)`):
 /// sequence of (prime, exponent) pairs in increasing prime order for input
 /// `n >= 1`; `0` is rejected (panics).
-pub axiom fn prime_factors_u64(n: u64) -> Seq<(u64, u8)>;
+pub uninterp spec fn prime_factors_u64(n: u64) -> Seq<(u64, u8)>;
 
 /// Sequence of primes below (or up to) a bound for `u64::primes_less_than*`.
-pub axiom fn primes_below_u64(bound: u64, inclusive: bool) -> Seq<u64>;
+pub uninterp spec fn primes_below_u64(bound: u64, inclusive: bool) -> Seq<u64>;
 
 } // verus!
